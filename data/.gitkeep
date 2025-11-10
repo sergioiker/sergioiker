@@ -1,0 +1,6 @@
+# This directory stores agent data
+
+- topic-history.json - Topic usage tracking
+- posts-log.json - Published posts log
+
+These files are automatically created by the agent.
