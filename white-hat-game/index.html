@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#050814" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>White Hat: Night Shift</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="top">
+      <div class="wave"><span id="waveLabel">WAVE 1</span><div id="servers" class="servers"></div></div>
+      <div class="score"><span id="score">0</span><small id="best">BEST 0</small></div>
+      <div class="buttons">
+        <button id="muteBtn" class="icon-btn" aria-label="Toggle sound">🔊</button>
+        <button id="pauseBtn" class="icon-btn" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+    <div class="integrity">
+      <div class="bar"><div id="intFill"></div><div id="intGhost"></div></div>
+      <span id="intLabel">CITY INTEGRITY 100</span>
+    </div>
+    <div id="combo" class="combo"></div>
+    <div id="powers" class="powers"></div>
+    <button id="traceBtn" class="trace" aria-label="Trace and EMP">
+      <svg viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="44" class="track" />
+        <circle cx="50" cy="50" r="44" class="fill" id="traceRing" />
+      </svg>
+      <span id="traceText">TRACE</span>
+    </button>
+  </div>
+
+  <div id="banner" class="banner"></div>
+
+  <!-- Scam triage card -->
+  <div id="cardWrap" class="overlay hidden">
+    <div id="card" class="card">
+      <div class="card-head"><span id="cardFor">INCOMING FOR GRANDMA ROSA</span><div class="timer"><div id="cardTimer"></div></div></div>
+      <div class="bubble">
+        <div class="from" id="cardFrom">Unknown</div>
+        <div class="text" id="cardText">...</div>
+      </div>
+      <div id="cardVerdict" class="verdict hidden"></div>
+      <div class="card-actions" id="cardActions">
+        <button class="btn danger" id="btnScam">🚫 BLOCK</button>
+        <button class="btn safe" id="btnSafe">✅ DELIVER</button>
+      </div>
+      <div class="hint">or swipe the card ⟵ block · deliver ⟶</div>
+    </div>
+  </div>
+
+  <!-- Main menu -->
+  <div id="menu" class="overlay">
+    <div class="panel title-panel">
+      <div class="logo">
+        <div class="logo-hat">🎩</div>
+        <h1>WHITE HAT</h1>
+        <h2>NIGHT SHIFT</h2>
+      </div>
+      <p class="pitch">Scammers and black hats are flooding the city's network. Slice the bad packets. Let the good ones through. Trace the servers and pull the plug.</p>
+      <div class="howto">
+        <div><b class="red">◆ Swipe</b> red threats before they reach a home</div>
+        <div><b class="cyan">● Spare</b> blue packets, they're people's real messages</div>
+        <div><b class="gold">◎ TRACE</b> when charged: EMP the screen and hit a hacker server</div>
+        <div><b class="mint">✉ Triage</b> suspicious texts for citizens: block or deliver</div>
+        <div><b class="gold">★ Stars</b> are power-ups. Slice them! Chain 20 kills for <b class="gold">OVERDRIVE</b></div>
+        <div><b class="red">☠ Bosses</b> every 5 waves. They talk trash. Make them rage quit.</div>
+      </div>
+      <button id="playBtn" class="btn big">START SHIFT</button>
+      <div id="menuStats" class="menu-stats"></div>
+    </div>
+  </div>
+
+  <!-- Upgrade picker -->
+  <div id="upgrades" class="overlay hidden">
+    <div class="panel">
+      <h3 id="upTitle">WAVE 1 CLEARED</h3>
+      <p class="sub">Pick one patch for your toolkit</p>
+      <div id="upCards" class="up-cards"></div>
+    </div>
+  </div>
+
+  <!-- Pause -->
+  <div id="pause" class="overlay hidden">
+    <div class="panel">
+      <h3>PAUSED</h3>
+      <div id="pauseMods" class="mods"></div>
+      <button id="resumeBtn" class="btn big">RESUME</button>
+      <button id="quitBtn" class="btn ghost">END SHIFT</button>
+    </div>
+  </div>
+
+  <!-- Game over -->
+  <div id="over" class="overlay hidden">
+    <div class="panel">
+      <h3 class="red-t">CITY COMPROMISED</h3>
+      <div id="overRank" class="rank"></div>
+      <div id="overScore" class="big-score">0</div>
+      <div id="overBest" class="sub"></div>
+      <div id="overStats" class="stats"></div>
+      <div id="overNext" class="next"></div>
+      <div id="overTip" class="tip"></div>
+      <button id="againBtn" class="btn big">ONE MORE SHIFT</button>
+      <button id="menuBtn" class="btn ghost">MENU</button>
+    </div>
+  </div>
+
+  <div id="loading">BOOTING SECURE SHELL…</div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
