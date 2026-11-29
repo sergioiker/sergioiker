@@ -128,3 +128,13 @@ h3 { margin: 0 0 6px; font-size: 22px; letter-spacing: .14em; color: var(--cyan)
 @media (min-width: 900px) and (min-height: 600px) {
   .trace { width: 110px; height: 110px; }
 }
+
+/* ---------- fun pass ---------- */
+.powers { position: absolute; top: calc(150px + var(--sat)); left: 0; right: 0; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; padding: 0 12px; }
+.powers span { font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 4px 8px; border-radius: 10px; color: #04121c; background: var(--c); box-shadow: 0 0 14px var(--c); animation: pop .25s ease; }
+.combo.od { color: #fff; font-size: 22px; animation: odpulse .35s infinite alternate; }
+.combo.od small { color: var(--gold); opacity: 1; }
+@keyframes odpulse { from { text-shadow: 0 0 10px #ff3df5, 0 0 20px #ffcf5a; } to { text-shadow: 0 0 22px #5ee7ff, 0 0 34px #ffcf5a; transform: scale(1.06); } }
+.rainbow { background: linear-gradient(90deg, #ff3d5e, #ffcf5a, #5affc0, #5ee7ff, #b388ff, #ff3d5e); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rb .6s linear infinite; text-shadow: none !important; filter: drop-shadow(0 0 12px rgba(255, 207, 90, .8)); }
+@keyframes rb { to { background-position: 200% 0; } }
+.bossname { font-size: 10px; font-weight: 900; letter-spacing: .08em; margin-right: 4px; align-self: center; white-space: nowrap; text-shadow: 0 0 8px currentColor; }

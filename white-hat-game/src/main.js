@@ -4,7 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Sfx } from './audio.js';
-import { CITIZENS, MESSAGES, UPGRADES, RANKS, HATS, TIPS, NEW_THREATS, RARITY } from './content.js';
+import { CITIZENS, MESSAGES, UPGRADES, RANKS, HATS, TIPS, NEW_THREATS, RARITY, HANDLES, TAUNTS, BOSSES, POWERS } from './content.js';
 
 /* =====================================================================
    Helpers
@@ -112,7 +112,19 @@ const GEO = {
   shell: new THREE.IcosahedronGeometry(0.52, 1),
   tet: new THREE.TetrahedronGeometry(0.24),
 };
+const STAR_GEO = (() => {
+  const sh = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.17 : 0.4, a = Math.PI / 2 + i * Math.PI / 5;
+    i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 1 });
+  geo.center();
+  return geo;
+})();
 const MAT = {
+  loot: glowMat(0xffcf5a, 2.2),
+  lootRing: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffcf5a).multiplyScalar(1.8) }),
   phish: glowMat(COL.phish, 2.4),
   legit: glowMat(COL.legit, 1.0, false),
   legitRing: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7fe7ff).multiplyScalar(1.05) }),
@@ -383,6 +395,15 @@ const servers = Array.from({ length: SLOTS }, (_, i) => {
   scene.add(grp);
   return { i, grp, eye, ringM, pips, edgeMat, slitMat, eyeMat, active: false, hp: 0, maxHp: 0, timer: 0, rise: 0, dead: false, deadT: 0, pos: new THREE.Vector3(), mouth: new THREE.Vector3(), hitFlash: 0 };
 });
+// the villain's black hat, perched on the boss tower
+const bossHat = (() => {
+  const pts = [[0, 0], [1.05, 0], [1.14, 0.06], [1.06, 0.11], [0.64, 0.13], [0.6, 0.17], [0.56, 0.74], [0.47, 0.83], [0.0, 0.85]].map(([x, y]) => new THREE.Vector2(x, y));
+  const hat = new THREE.Mesh(new THREE.LatheGeometry(pts, 32), new THREE.MeshStandardMaterial({ color: 0x08080e, roughness: 0.3, metalness: 0.6, side: THREE.DoubleSide }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.612, 0.62, 0.13, 32, 1, true), glowMat(COL.phish, 3, false));
+  band.position.y = 0.24; hat.add(band);
+  hat.scale.setScalar(0.62); hat.position.y = 3.25; hat.rotation.z = -0.2;
+  return hat;
+})();
 const PIP_GEO = new THREE.OctahedronGeometry(0.11), PIP_MAT = glowMat(COL.phish, 3);
 function setPips(s) {
   while (s.pips.children.length) s.pips.remove(s.pips.children[0]);
@@ -418,8 +439,9 @@ function placeStatic() {
   servers.forEach(s => {
     s.pos.copy(ell(srvAng(s.i), layout.srvRx, layout.srvRz));
     if (s.pos.z > 0) s.pos.z *= layout.near;
+    if (s.boss) { const k = W / H < 0.8 ? 0.68 : 0.85; s.pos.x *= k; s.pos.z *= k; } // giant boss sits closer so it fits under the HUD
     s.grp.position.x = s.pos.x; s.grp.position.z = s.pos.z;
-    s.mouth.copy(s.pos).setY(2.8);
+    s.mouth.copy(s.pos).setY(2.8 * (s.k || 1));
   });
   const rr = 1.06;
   relays.forEach(r => {
@@ -441,6 +463,7 @@ const g = {
   timeScale: 1, hitStop: 0, slowmo: 0, shake: 0,
   legitTimer: 0, cardTimer: 0, surgeTimer: 0, waveDamage: 0, forceType: null,
   pulse: -10, pulseAmp: 0,
+  debris: [], bubbles: [], overdrive: 0, powers: { slow: 0, chain: 0, blade: 0 }, lootTimer: 9, tauntTimer: 6, boss: null, bossT: 0,
   mods: null, picks: {},
   stats: null,
   heal(n) { g.integrity = Math.min(g.maxIntegrity, g.integrity + n); },
@@ -480,8 +503,9 @@ const THREAT_INFO = {
   spoof: { dmg: 14, pts: 150, meter: 1.5, durMul: 1.0, size: 0.32, word: 'SPOOFED' },
   ddos: { dmg: 4, pts: 40, meter: 0.4, durMul: 0.72, size: 0.24, word: 'FLOODED' },
   legit: { dmg: 0, pts: 10, meter: 0, durMul: 1.0, size: 0.32 },
+  loot: { dmg: 0, pts: 50, meter: 0, durMul: 1.45, size: 0.42 },
 };
-const PCOL = { phish: colorOf(COL.phish), worm: colorOf(COL.worm), wormlet: colorOf(COL.worm), ransom: colorOf(COL.ransom), spoof: colorOf(COL.phish), ddos: colorOf(COL.ddos), legit: colorOf(COL.legit) };
+const PCOL = { phish: colorOf(COL.phish), worm: colorOf(COL.worm), wormlet: colorOf(COL.worm), ransom: colorOf(COL.ransom), spoof: colorOf(COL.phish), ddos: colorOf(COL.ddos), legit: colorOf(COL.legit), loot: colorOf(COL.gold) };
 const WHITE = colorOf(0xffffff), GOLD = colorOf(COL.gold), MINT = colorOf(COL.mint);
 
 function makeLegitLook() {
@@ -506,6 +530,10 @@ function makePacketObj(type) {
     const evil = new THREE.Mesh(GEO.oct, MAT.phish); evil.name = 'evil'; evil.visible = false;
     o.add(good, evil);
   } else if (type === 'ddos') o.add(new THREE.Mesh(GEO.tet, MAT.ddos));
+  else if (type === 'loot') {
+    const star = new THREE.Mesh(STAR_GEO, MAT.loot); o.add(star);
+    const halo = new THREE.Mesh(GEO.ring, MAT.lootRing); halo.scale.setScalar(1.25); o.add(halo);
+  }
   return o;
 }
 
@@ -517,7 +545,7 @@ function spawnPacket(type, from, citizenIdx, opts = {}) {
   const dist = setPath(p, from, target.target);
   const w = g.mode === 'menu' ? 2 : g.wave;
   const baseDur = Math.max(2.5, 5.7 - 0.24 * (w - 1)) * (dist / 8);
-  p.dur = clamp(baseDur, 1.8, 9) * info.durMul / (type === 'legit' ? 1 : g.mods.speed);
+  p.dur = clamp(baseDur, 1.8, 9) * info.durMul / (isThreat({ type }) ? g.mods.speed : 1);
   if (opts.dur) p.dur = opts.dur;
   p.obj = makePacketObj(type);
   p.obj.position.copy(from); p.obj.scale.multiplyScalar(0.01);
@@ -539,7 +567,7 @@ function removePacket(p) {
   p.alive = false;
   scene.remove(p.obj);
 }
-function isThreat(p) { return p.type !== 'legit'; }
+function isThreat(p) { return p.type !== 'legit' && p.type !== 'loot'; }
 
 function pickTarget(avoid = -1) {
   let i = (Math.random() * SLOTS) | 0;
@@ -593,7 +621,7 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.sqrt(cx * cx + cy * cy);
 }
 function testSegment(sw, ax, ay, bx, by) {
-  const base = (isTouch ? 26 : 18) * g.mods.radius;
+  const base = (isTouch ? 26 : 18) * g.mods.radius * (g.overdrive > 0 ? 1.4 : 1) * (g.powers.blade > 0 ? 2.2 : 1);
   for (const p of g.packets) {
     if (!p.alive || p.swipe === sw.id || p.t < 0.03) continue;
     const s = project(p.pos);
@@ -610,6 +638,7 @@ function comboMult() {
   return 1 + Math.min(Math.floor(g.combo / 4) * 0.5, g.mods.comboCap - 1);
 }
 function breakCombo() {
+  if (g.overdrive > 0) { g.overdrive = 0; floatText(W / 2, H * 0.24, 'OVERDRIVE LOST', '#ff8aa0', 18, true); }
   if (g.combo >= 8) floatText(W / 2, H * 0.2, `COMBO LOST ${g.combo}`, '#ff8aa0', 16, true);
   g.combo = 0; g.comboT = 0;
 }
@@ -623,6 +652,7 @@ function addMeter(x) {
 const LEGIT_OOPS = ["OOPS: Grandma's cat pic", 'OOPS: a birthday wish', "OOPS: Mom's soup recipe", 'OOPS: a real 2FA code', 'OOPS: pizza tracking', 'OOPS: a dog meme', 'OOPS: rent receipt', 'OOPS: a love letter'];
 
 function hitPacket(p, sw) {
+  if (p.type === 'loot') { grabLoot(p); return; }
   if (p.type === 'legit') {
     removePacket(p);
     const dmg = g.mods.allowlist ? 3 : 6;
@@ -634,6 +664,7 @@ function hitPacket(p, sw) {
     floatText(s.x, s.y - 20, pick(LEGIT_OOPS), '#7fe7ff', 14);
     sfx.bonk(); vib(30);
     if (sw) sw.bad = 0.25;
+    if (Math.random() < 0.5) taunt(null, 'laugh');
     return;
   }
   if (p.armor) {
@@ -656,15 +687,22 @@ function killPacket(p, sw, how = 'slice', depth = 0) {
   let bonus = 1;
   let label = null;
   if (p.type === 'spoof' && !p.revealed) { bonus = 2; label = 'SPOOF CAUGHT x2'; g.stats.spoofEarly++; }
+  if (how === 'slice' || how === 'demo') spawnDebris(p, sw);
   if (g.mode === 'menu') {
     parts.burst(pos, PCOL[p.type], 18, 4, 0.35, 0.5);
     ring(pos, COL.white, 1.2, 0.3);
     return;
   }
+  if (how === 'slice' && p.t > 0.86) {
+    bonus *= 1.5; label = 'CLUTCH SAVE!'; g.stats.clutches++;
+    g.hitStop = Math.max(g.hitStop, 0.06); sfx.clutch();
+    emote(houses[p.target], pick(['😮‍💨', '🙏', '😅']));
+  }
   g.combo++;
   g.bestCombo = Math.max(g.bestCombo, g.combo);
   g.comboT = g.mods.comboTime;
-  const mult = comboMult();
+  if (g.combo === 20 || (g.combo > 20 && (g.combo - 20) % 25 === 0)) startOverdrive();
+  const mult = comboMult() * (g.overdrive > 0 ? 2 : 1);
   const pts = p.info.pts * mult * bonus * g.mods.score;
   g.score += pts;
   g.stats.kills++;
@@ -675,7 +713,7 @@ function killPacket(p, sw, how = 'slice', depth = 0) {
   parts.burst(pos, WHITE, 8, 7, 0.22, 0.25);
   ring(pos, p.type === 'ddos' ? COL.ddos : COL.white, p.type === 'ransom' ? 2.4 : 1.6, 0.32);
   const s = project(pos);
-  floatText(s.x, s.y - 18, label || `+${fmt(pts)}`, label ? '#ff8aa0' : mult > 1 ? '#ffcf5a' : '#ffffff', label ? 16 : 14);
+  floatText(s.x, s.y - 18, label ? `${label} +${fmt(pts)}` : `+${fmt(pts)}`, label ? '#ff8aa0' : mult > 1 ? '#ffcf5a' : '#ffffff', label ? 16 : 14);
   sfx.kill(g.combo);
   vib(8);
   // worm splits into two smaller pieces heading to two homes
@@ -708,6 +746,108 @@ function killPacket(p, sw, how = 'slice', depth = 0) {
     floatText(s.x, s.y - 70, 'HONEYPOT!', '#ffcf5a', 18, true);
     for (const q of g.packets) if (q.alive && isThreat(q) && q.pos.distanceTo(pos) < 2.4) killPacket(q, null, 'honey', 1);
   }
+  // chain zap power: arc to the 2 nearest threats
+  if (g.powers.chain > 0 && depth === 0) {
+    const near = g.packets.filter(q => q.alive && isThreat(q) && q.pos.distanceTo(pos) < 4.5)
+      .sort((a, b) => a.pos.distanceTo(pos) - b.pos.distanceTo(pos)).slice(0, 2);
+    near.forEach((q, k) => later(0.05 + k * 0.05, () => {
+      if (!q.alive) return;
+      zapLine(pos, q.pos);
+      sfx.chain();
+      q.armor = false;
+      killPacket(q, null, 'chain', 1);
+    }));
+  }
+}
+
+/* ---------- slice debris: the packet splits in two along the swipe ---------- */
+const _right = new THREE.Vector3(), _camUp = new THREE.Vector3();
+function spawnDebris(p, sw) {
+  if (g.debris.length > 40) return;
+  _right.setFromMatrixColumn(camera.matrixWorld, 0);
+  _camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+  let dx = 1, dy = 0;
+  if (sw && (sw.dx || sw.dy)) { const l = Math.hypot(sw.dx, sw.dy); dx = sw.dx / l; dy = sw.dy / l; }
+  else { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dy = Math.sin(a); }
+  // perpendicular to the cut, in world space
+  const perp = new THREE.Vector3().addScaledVector(_right, -dy).addScaledVector(_camUp, -dx).normalize();
+  for (const sign of [1, -1]) {
+    const o = p.obj.clone();
+    o.scale.setScalar(p.baseScale * 0.8);
+    o.position.copy(p.pos).addScaledVector(perp, sign * 0.08);
+    scene.add(o);
+    g.debris.push({ o, v: perp.clone().multiplyScalar(sign * rand(2.6, 3.6)).add(new THREE.Vector3(0, rand(1, 2.2), 0)), spin: rand(-12, 12), t: 0, life: 0.5, s0: p.baseScale * 0.8 });
+  }
+}
+function updateDebris(rdt) {
+  for (let i = g.debris.length - 1; i >= 0; i--) {
+    const d = g.debris[i];
+    d.t += rdt;
+    if (d.t >= d.life) { scene.remove(d.o); g.debris.splice(i, 1); continue; }
+    d.v.y -= 9 * rdt;
+    d.o.position.addScaledVector(d.v, rdt);
+    d.o.rotation.z += d.spin * rdt; d.o.rotation.x += d.spin * 0.5 * rdt;
+    d.o.scale.setScalar(d.s0 * (1 - d.t / d.life));
+  }
+}
+function zapLine(a, b) {
+  // jagged lightning made of particles
+  const n = 14;
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    const x = lerp(a.x, b.x, t) + (k % n ? rand(-0.25, 0.25) : 0), y = lerp(a.y, b.y, t) + (k % n ? rand(-0.25, 0.25) : 0), z = lerp(a.z, b.z, t) + (k % n ? rand(-0.25, 0.25) : 0);
+    parts.emit(x, y, z, 0, 0, 0, MINT, 0.32, 0.3, 1);
+    parts.emit(x, y, z, 0, 0, 0, WHITE, 0.14, 0.25, 1);
+  }
+}
+
+/* ---------- OVERDRIVE ---------- */
+function startOverdrive() {
+  const fresh = g.overdrive <= 0;
+  g.overdrive = Math.max(g.overdrive, 0) + 8;
+  g.stats.overdrives++;
+  sfx.overdrive(); vib([20, 30, 20, 30, 60]);
+  g.shake = Math.max(g.shake, 0.3);
+  ring(hatPivot.position, COL.gold, 5, 0.5);
+  parts.burst(hatPivot.position, GOLD, 60, 9, 0.4, 0.8);
+  banner(`<div class="b1 rainbow">${fresh ? 'OVERDRIVE!' : 'OVERDRIVE +8s'}</div><div class="b2">x2 score · bigger blade · don't get hit</div>`, 1400);
+}
+
+/* ---------- Power-ups (gold stars) ---------- */
+function grabLoot(p) {
+  removePacket(p);
+  g.stats.loot++;
+  const keys = Object.keys(POWERS).filter(k => !(k === 'charge' && g.meter >= 1));
+  const k = pick(keys), pw = POWERS[k];
+  if (pw.time) g.powers[k] = Math.max(g.powers[k], 0) + pw.time;
+  if (k === 'shield') g.shieldAll();
+  if (k === 'charge') addMeter(0.5);
+  g.score += 50 * g.mods.score;
+  sfx.loot(); vib([15, 20, 15]);
+  parts.burst(p.pos, GOLD, 50, 7, 0.4, 0.8);
+  ring(p.pos, COL.gold, 3, 0.45);
+  const s = project(p.pos);
+  floatText(s.x, s.y - 30, `${pw.icon} ${pw.name}!`, pw.color, 22, true);
+}
+
+/* ---------- Trash talk + citizen reactions ---------- */
+function taunt(srv, kind, text) {
+  if (g.mode === 'menu') return;
+  if (!srv) {
+    const alive = servers.filter(s => s.active && !s.dead);
+    if (!alive.length) return;
+    srv = pick(alive);
+  }
+  if (g.bubbles.some(b => b.srv === srv && b.t < b.life * 0.7)) return;
+  g.bubbles = g.bubbles.filter(b => b.srv !== srv);
+  g.bubbles.push({ srv, text: text || pick(TAUNTS[kind]), handle: srv.handle, t: 0, life: kind === 'die' ? 2.6 : 2.3 });
+  if (g.bubbles.length > 3) g.bubbles.shift();
+  sfx.taunt();
+}
+function emote(h, e) {
+  if (!h || g.mode === 'menu') return;
+  const s = project(h.target);
+  floatText(s.x + rand(-8, 8), s.y - 52, e, '#fff', 26);
 }
 
 function meterNeed() { return 8 + g.wave * 0.9; }
@@ -727,10 +867,12 @@ function landPacket(p) {
   const h = houses[p.target];
   const s = project(h.target);
   if (g.mode === 'menu') return;
+  if (p.type === 'loot') { floatText(s.x, s.y - 30, 'star missed', '#ffcf5a', 12); return; }
   if (p.type === 'legit') {
     g.score += 10 * g.mods.score; g.stats.delivered++;
     parts.burst(h.target, PCOL.legit, 8, 1.6, 0.25, 0.5);
-    floatText(s.x, s.y - 30, '✓', '#7fe7ff', 14);
+    if (Math.random() < 0.25) emote(h, pick(['❤️', '😂', '🥰', '👍', '🍕', '🐱']));
+    else floatText(s.x, s.y - 30, '✓', '#7fe7ff', 14);
     return;
   }
   if (h.shielded) {
@@ -738,6 +880,7 @@ function landPacket(p) {
     parts.burst(h.target, colorOf(0x5ee7ff), 30, 5, 0.35, 0.6);
     ring(h.target, COL.legit, 2.2, 0.4);
     floatText(s.x, s.y - 40, 'SHIELD BLOCKED', '#7fe7ff', 15);
+    emote(h, '😎');
     sfx.shieldBlock();
     return;
   }
@@ -748,6 +891,9 @@ function landPacket(p) {
   parts.burst(h.target, PCOL[p.type], 34, 5, 0.4, 0.7, 3);
   ring(h.target, COL.phish, 2.4, 0.45);
   floatText(s.x, s.y - 40, `${h.name.split(' ').pop()}: ${p.info.word}! -${dmg}`, '#ff5d7a', 15, true);
+  emote(h, pick(['😱', '😭', '💸', '🤬', '😵']));
+  const src = servers[p.src];
+  if (src && src.active && !src.dead && Math.random() < 0.6) taunt(src, 'land');
   sfx.damage(); vib(45);
 }
 
@@ -820,7 +966,12 @@ function trace() {
     parts.burst(s.mouth, GOLD, 50, 7, 0.45, 0.8);
     ring(s.mouth, COL.gold, 3, 0.5);
     g.shake = 0.5;
-    if (s.hp <= 0) destroyServer(s); else { setPips(s); sfx.crack(); const sc = project(s.mouth); floatText(sc.x, sc.y - 30, 'TRACED', '#ffcf5a', 18, true); }
+    if (s.hp <= 0) destroyServer(s);
+    else {
+      setPips(s); sfx.crack(); taunt(s, 'hurt');
+      const sc = project(s.mouth); floatText(sc.x, sc.y - 30, s.boss ? `BOSS HIT · ${s.hp} LEFT` : 'TRACED', '#ffcf5a', 18, true);
+      if (s.boss && s.hp === 1) { banner(`<div class="b1" style="color:#ff3d5e">${g.boss.name} IS ENRAGED</div>`, 1300); sfx.boss(); }
+    }
     updateServersHud();
   });
 }
@@ -828,10 +979,16 @@ function destroyServer(s) {
   s.dead = true; s.deadT = 0; setPips(s);
   sfx.serverDown(); vib([40, 30, 80]);
   g.stats.servers++;
-  const pts = 750 * g.wave * g.mods.score;
+  const pts = (s.boss ? 3000 : 750) * g.wave * g.mods.score;
   g.score += pts;
   const sc = project(s.mouth);
-  floatText(sc.x, sc.y - 30, `SERVER DOWN +${fmt(pts)}`, '#ffcf5a', 20, true);
+  floatText(sc.x, sc.y - 30, `${s.boss ? 'BOSS DEFEATED' : 'SERVER DOWN'} +${fmt(pts)}`, '#ffcf5a', s.boss ? 26 : 20, true);
+  taunt(s, 'die');
+  if (s.boss) {
+    g.stats.bosses++;
+    g.shake = 0.9; g.slowmo = 1.2;
+    for (let k = 0; k < 10; k++) later(k * 0.1, () => { parts.burst(s.mouth.clone().add(new THREE.Vector3(rand(-1.2, 1.2), rand(-3, 1), rand(-1.2, 1.2))), k % 2 ? PCOL.phish : GOLD, 50, 9, 0.6, 1.1, 2); ring(s.mouth, k % 2 ? COL.phish : COL.gold, 3 + k * 0.5, 0.6); });
+  }
   for (let k = 0; k < 4; k++) later(k * 0.12, () => parts.burst(s.mouth.clone().add(new THREE.Vector3(rand(-.6, .6), rand(-1.5, .3), rand(-.6, .6))), k % 2 ? PCOL.phish : GOLD, 40, 7, 0.5, 0.9, 2));
   if (servers.every(x => !x.active || x.dead)) later(0.5, waveClear);
 }
@@ -844,6 +1001,8 @@ function serverHp(w) { return 1 + Math.floor((w - 1) / 7); }
 
 function resetWorld() {
   for (const p of g.packets) scene.remove(p.obj);
+  g.debris.forEach(d => scene.remove(d.o)); g.debris = [];
+  g.bubbles = [];
   g.packets = [];
   g.timers = [];
 }
@@ -854,21 +1013,42 @@ function startWave(w) {
   resetWorld();
   g.waveDamage = 0;
   g.meterReadyFired = false;
-  const n = serverCount(w), hp = serverHp(w);
-  const start = (Math.random() * SLOTS) | 0;
+  const bossWave = w % 5 === 0;
+  const n = bossWave ? 1 : serverCount(w), hp = bossWave ? 3 + Math.floor(w / 10) : serverHp(w);
+  const start = bossWave ? 0 : (Math.random() * SLOTS) | 0;
   const chosen = new Set();
   for (let k = 0; k < n; k++) chosen.add((start + Math.round(k * SLOTS / n)) % SLOTS);
+  if (bossHat.parent) bossHat.parent.remove(bossHat);
+  g.boss = bossWave ? BOSSES[Math.min(BOSSES.length - 1, w / 5 - 1)] : null;
+  const handles = [...HANDLES].sort(() => Math.random() - 0.5);
   servers.forEach(s => {
     s.active = chosen.has(s.i); s.dead = false; s.grp.visible = s.active; s.rise = 0;
     s.grp.rotation.set(0, 0, 0);
     s.hp = s.maxHp = hp; s.timer = 1.6 + rand(0, 1.2);
+    s.boss = bossWave && s.active;
+    s.k = s.boss ? 1.65 : 1;
+    s.grp.scale.setScalar(s.k);
+    s.handle = s.boss ? g.boss.handle : handles[s.i % handles.length];
+    if (s.boss) s.grp.add(bossHat);
     setPips(s);
   });
+  placeStatic();
+  g.bubbles = [];
+  g.bossT = 7;
+  g.lootTimer = rand(7, 11);
+  g.tauntTimer = rand(6, 10);
+  later(1.6, () => { if (!g.boss) taunt(null, 'start'); });
   g.legitTimer = 1.2;
   g.cardTimer = w === 1 ? 11 : rand(10, 17);
   g.surgeTimer = rand(16, 24);
   if (g.mods.firewall) g.shieldAll();
-  if (NEW_THREATS[w]) {
+  if (g.boss) {
+    const t = NEW_THREATS[w];
+    if (t) g.forceType = { 5: 'ddos' }[w] || null;
+    sfx.boss(); vib([60, 40, 60]);
+    banner(`<div class="b1" style="color:${g.boss.color}">⚠ BOSS: ${g.boss.name} ⚠</div><div class="b2">${g.boss.intro}${t ? `<br><b style="color:${t.color}">NEW: ${t.name}</b> ${t.text}` : ''}<br>${hp} TRACE hits to take it down</div>`, 4200);
+    later(4.6, () => taunt(servers.find(s2 => s2.boss), 'start'));
+  } else if (NEW_THREATS[w]) {
     const t = NEW_THREATS[w];
     g.forceType = { 2: 'worm', 3: 'ransom', 4: 'spoof', 5: 'ddos' }[w];
     banner(`<div class="b1" style="color:${t.color}">NEW: ${t.name}</div><div class="b2">${t.text}</div>`, 3600);
@@ -1003,13 +1183,14 @@ function showUpgrades() {
   const pool = UPGRADES.filter(u => (g.picks[u.id] || 0) < u.max && (!u.when || u.when(g)) && (!u.minWave || g.wave + 1 >= u.minWave));
   const weight = { common: 1, rare: 0.65, epic: 0.38 };
   const options = [];
+  if (g.wave % 5 === 0) { const ep = pool.filter(u => u.rarity === 'epic'); if (ep.length) options.push(pick(ep)); }
   if (g.integrity < g.maxIntegrity * 0.45) { const p = pool.find(u => u.id === 'patch'); if (p) options.push(p); }
   while (options.length < 3 && options.length < pool.length) {
     const avail = pool.filter(u => !options.includes(u));
     let sum = avail.reduce((a, u) => a + weight[u.rarity], 0), r = Math.random() * sum;
     for (const u of avail) { r -= weight[u.rarity]; if (r <= 0) { options.push(u); break; } }
   }
-  $('upTitle').textContent = `WAVE ${g.wave} CLEARED`;
+  $('upTitle').textContent = g.wave % 5 === 0 ? `BOSS DOWN! WAVE ${g.wave} CLEARED` : `WAVE ${g.wave} CLEARED`;
   const wrap = $('upCards'); wrap.innerHTML = '';
   options.forEach((u, k) => {
     const b = document.createElement('button');
@@ -1039,7 +1220,9 @@ function newRun() {
   g.drones.forEach(d => scene.remove(d.m)); g.drones = [];
   g.mods = freshMods(); g.picks = {};
   g.score = 0; g.integrity = g.maxIntegrity = 100; g.combo = 0; g.comboT = 0; g.bestCombo = 0; g.meter = 0;
-  g.stats = { kills: 0, landed: 0, legitHit: 0, delivered: 0, cards: 0, cardsRight: 0, servers: 0, traces: 0, damage: 0, spoofEarly: 0, bestSwipe: 0 };
+  g.stats = { kills: 0, landed: 0, legitHit: 0, delivered: 0, cards: 0, cardsRight: 0, servers: 0, traces: 0, damage: 0, spoofEarly: 0, bestSwipe: 0, overdrives: 0, clutches: 0, loot: 0, bosses: 0 };
+  g.overdrive = 0; g.powers = { slow: 0, chain: 0, blade: 0 }; g.bubbles = [];
+  g.debris.forEach(d => scene.remove(d.o)); g.debris = [];
   houses.forEach(h => { h.hurt = 0; setShield(h, false); });
   ['menu', 'over', 'upgrades', 'pause'].forEach(id => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden');
@@ -1076,7 +1259,8 @@ function gameOver() {
   $('overStats').innerHTML = [
     ['Threats stopped', fmt(st.kills)], ['Interception', acc + '%'],
     ['Scams triaged', `${st.cardsRight}/${st.cards}`], ['Best combo', g.bestCombo],
-    ['Servers downed', st.servers], ['Real msgs blocked', st.legitHit],
+    ['Servers downed', st.servers], ['Bosses beaten', st.bosses],
+    ['Overdrives', st.overdrives], ['Clutch saves', st.clutches],
   ].map(([k, v]) => `<div><b>${v}</b>${k}</div>`).join('');
   const nextRank = RANKS.find(x => x.wave > reached);
   const nextHat = HATS.find(x => x.wave > save.bestWave);
@@ -1101,7 +1285,10 @@ function toMenu() {
   $('menuStats').innerHTML = save.runs
     ? `BEST ${fmt(save.best)} · FURTHEST WAVE ${save.bestWave} · ${rankFor(Math.max(1, save.bestWave)).title.toUpperCase()}<br>${fmt(save.kills)} threats stopped · ${fmt(save.spotted)} scams spotted · hat: ${h.name}`
     : 'Tip: one long swipe through several threats = multi-kill bonus.';
-  servers.forEach((s, k) => { s.active = k % 2 === 0; s.dead = false; s.grp.visible = s.active; s.rise = 1; s.hp = 1; s.timer = rand(0.5, 2); setPips(s); s.grp.rotation.set(0, 0, 0); });
+  if (bossHat.parent) bossHat.parent.remove(bossHat);
+  g.boss = null; g.overdrive = 0; g.powers = { slow: 0, chain: 0, blade: 0 };
+  servers.forEach((s, k) => { s.active = k % 2 === 0; s.dead = false; s.boss = false; s.k = 1; s.grp.scale.setScalar(1); s.grp.visible = s.active; s.rise = 1; s.hp = 1; s.timer = rand(0.5, 2); setPips(s); s.grp.rotation.set(0, 0, 0); });
+  placeStatic();
   houses.forEach(h2 => { h2.hurt = 0; setShield(h2, false); });
 }
 function pause() {
@@ -1128,12 +1315,19 @@ function floatText(x, y, text, color, size = 14, bold = false) {
   if (floats.length > 40) floats.shift();
 }
 function updateServersHud() {
+  const b = servers.find(s => s.boss);
+  if (b) {
+    $('servers').innerHTML = `<span class="bossname" style="color:${g.boss.color}">${g.boss.name}</span>` + Array.from({ length: b.maxHp }, (_, k) => `<i class="${k >= b.hp ? 'down' : ''}"></i>`).join('');
+    return;
+  }
   $('servers').innerHTML = servers.filter(s => s.active).map(s => `<i class="${s.dead ? 'down' : ''}" title="hp ${s.hp}"></i>`).join('');
 }
 const hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHud() {
   if ($('hud').classList.contains('hidden')) return;
+  const pw = Object.entries(g.powers).filter(([, v]) => v > 0).map(([k, v]) => `<span style="--c:${POWERS[k].color}">${POWERS[k].icon} ${POWERS[k].name} ${v.toFixed(1)}</span>`).join('');
+  if (hudCache.pw !== pw) { hudCache.pw = pw; $('powers').innerHTML = pw; }
   setText('score', fmt(g.score));
   const pct = clamp(g.integrity / g.maxIntegrity, 0, 1);
   const f = $('intFill');
@@ -1147,8 +1341,11 @@ function updateHud() {
   const c = $('combo');
   const on = g.combo >= 3;
   c.classList.toggle('on', on);
+  c.classList.toggle('od', g.overdrive > 0);
   if (on) {
-    const html = `x${comboMult().toFixed(1)} <small>COMBO ${g.combo}</small><div class="cbar"><i style="width:${(100 * g.comboT / g.mods.comboTime).toFixed(0)}%"></i></div>`;
+    const od = g.overdrive > 0;
+    const sub = od ? `OVERDRIVE ${g.overdrive.toFixed(1)}s` : g.combo < 20 ? `COMBO ${g.combo} · OVERDRIVE AT 20` : `COMBO ${g.combo}`;
+    const html = `x${(comboMult() * (od ? 2 : 1)).toFixed(1)} <small>${sub}</small><div class="cbar"><i style="width:${(100 * g.comboT / g.mods.comboTime).toFixed(0)}%"></i></div>`;
     if (hudCache.combo !== html) { hudCache.combo = html; c.innerHTML = html; }
   }
 }
@@ -1176,6 +1373,7 @@ canvas.addEventListener('pointermove', e => {
     const x = ev.clientX, y = ev.clientY;
     testSegment(sw, sw.x, sw.y, x, y);
     const dist = Math.hypot(x - sw.x, y - sw.y);
+    if (dist > 2) { sw.dx = x - sw.x; sw.dy = y - sw.y; }
     const now = performance.now();
     if (dist > 22 && now - lastSwipeSfx > 140) { sfx.swipe(); lastSwipeSfx = now; }
     sw.x = x; sw.y = y;
@@ -1211,6 +1409,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 /* =====================================================================
    Simulation
    ===================================================================== */
+function bossAttack(s) {
+  const kind = pick(g.boss.patterns);
+  taunt(s, 'idle', g.boss.lines[kind]);
+  s.hitFlash = 1;
+  ring(s.mouth, COL.phish, 3.5, 0.5);
+  const from = () => s.mouth.clone().add(new THREE.Vector3(rand(-0.5, 0.5), rand(-0.3, 0.3), rand(-0.5, 0.5)));
+  const ok = () => g.mode === 'play' && !s.dead;
+  if (kind === 'volley') houses.forEach((h, k) => later(k * 0.08, () => { if (ok()) spawnPacket('phish', from(), h.i, { src: s.i }); }));
+  if (kind === 'rain') { const n = 9 + Math.min(6, g.wave / 3 | 0); for (let k = 0; k < n; k++) later(k * 0.09, () => { if (ok()) spawnPacket('ddos', from(), pickTarget(), { src: s.i }); }); }
+  if (kind === 'spoofs') for (let k = 0; k < 4; k++) later(k * 0.2, () => { if (ok()) spawnPacket('spoof', from(), pickTarget(), { src: s.i }); });
+  if (kind === 'ransom') for (let k = 0; k < 3; k++) later(k * 0.3, () => { if (ok()) spawnPacket('ransom', from(), pickTarget(), { src: s.i }); });
+}
+
 function sim(dt, rdt) {
   g.simTime += dt;
   // spawning
@@ -1223,7 +1434,7 @@ function sim(dt, rdt) {
       if (s.timer <= 0) {
         const w = g.mode === 'menu' ? 1 : g.wave;
         const base = Math.max(0.85, 1.9 - 0.08 * w) * (1 + 0.16 * (total - 1));
-        s.timer = base * desperation * rand(0.7, 1.3);
+        s.timer = base * desperation * rand(0.7, 1.3) * (s.boss ? (s.hp === 1 ? 0.55 : 0.75) : 1);
         if (g.mode === 'menu') { spawnPacket('phish', s.mouth, pickTarget(), { src: s.i }).autoKill = rand(0.3, 0.7); }
         else serverFire(s);
       }
@@ -1236,6 +1447,26 @@ function sim(dt, rdt) {
       spawnPacket('legit', r.mouth, pickTarget(), { src: -1 });
     }
     if (g.mode === 'play') {
+      // boss signature attacks
+      const bs = active.find(x => x.boss);
+      if (bs) {
+        g.bossT -= dt;
+        if (g.bossT <= 0) { g.bossT = bs.hp === 1 ? rand(4, 5) : rand(6, 7.5); bossAttack(bs); }
+      }
+      // gold power-up stars from friendly relays
+      g.lootTimer -= dt;
+      if (g.lootTimer <= 0) {
+        g.lootTimer = rand(13, 20);
+        const r = pick(relays);
+        const lp = spawnPacket('loot', r.mouth, pickTarget(), { src: -1 });
+        lp.spin.set(0, 4, 0);
+      }
+      // trash talk
+      g.tauntTimer -= dt;
+      if (g.tauntTimer <= 0) { g.tauntTimer = rand(8, 13); taunt(null, 'idle'); }
+      // timed powers
+      for (const k in g.powers) if (g.powers[k] > 0) g.powers[k] = Math.max(0, g.powers[k] - rdt * Math.max(g.timeScale, 0.5));
+      if (g.overdrive > 0) { g.overdrive -= rdt * Math.max(g.timeScale, 0.5); if (g.overdrive <= 0) floatText(W / 2, H * 0.24, 'overdrive ended', '#ffcf5a', 14); }
       g.cardTimer -= dt;
       if (g.cardTimer <= 0 && !swipes.size) openCard();
       if (g.wave >= 6) {
@@ -1251,7 +1482,7 @@ function sim(dt, rdt) {
   // packets
   for (const p of g.packets) {
     if (!p.alive) continue;
-    p.t += dt / p.dur;
+    p.t += (g.powers.slow > 0 && isThreat(p) ? dt * 0.4 : dt) / p.dur;
     if (p.t >= 1) { landPacket(p); continue; }
     bez(p, p.t, p.pos);
     p.obj.position.copy(p.pos);
@@ -1283,6 +1514,7 @@ function sim(dt, rdt) {
   if (g.combo > 0 && g.mode === 'play') { g.comboT -= dt; if (g.comboT <= 0) { g.combo = 0; } }
 }
 
+const GRID_COL = colorOf(0x2f7dff), OD_COL = colorOf(0xffa21f), SLOW_COL = colorOf(0x19e3ff);
 function animate(rdt, dt) {
   const t = performance.now() / 1000;
   groundMat.uniforms.uTime.value = t;
@@ -1360,6 +1592,11 @@ function animate(rdt, dt) {
     b.scale.x = w; b.scale.z = w;
   }
   updateDrones(dt, rdt);
+  updateDebris(rdt);
+  // overdrive turns the grid gold
+  groundMat.uniforms.uColor.value.lerp(g.overdrive > 0 ? OD_COL : g.powers.slow > 0 ? SLOW_COL : GRID_COL, Math.min(1, rdt * 4));
+  for (const b of g.bubbles) b.t += rdt;
+  g.bubbles = g.bubbles.filter(b => b.t < b.life);
   parts.update(dt > 0 ? Math.max(dt, rdt * 0.25) : rdt * 0.25);
   // camera shake
   g.shake = Math.max(0, g.shake - rdt * 1.6);
@@ -1368,7 +1605,7 @@ function animate(rdt, dt) {
   camera.lookAt(camLook);
   // music
   const threats = g.packets.reduce((a, p) => a + (p.alive && isThreat(p) ? 1 : 0), 0);
-  sfx.intensity = g.mode === 'menu' ? 0.1 : clamp((g.wave - 1) / 8 + threats / 25, 0, 1);
+  sfx.intensity = g.mode === 'menu' ? 0.1 : g.overdrive > 0 || g.boss ? 1 : clamp((g.wave - 1) / 8 + threats / 25, 0, 1);
 }
 
 function drawFx(rdt) {
@@ -1386,8 +1623,8 @@ function drawFx(rdt) {
       const a = pts[i - 1], b = pts[i];
       const k = 1 - (now - b.t) / 180;
       if (k <= 0) continue;
-      fctx.strokeStyle = b.bad ? `rgba(255,80,110,${0.35 * k})` : `rgba(94,231,255,${0.35 * k})`;
-      fctx.lineWidth = 16 * k;
+      fctx.strokeStyle = b.bad ? `rgba(255,80,110,${0.35 * k})` : g.overdrive > 0 ? `hsla(${(now / 3 + i * 12) % 360},100%,60%,${0.5 * k})` : g.powers.blade > 0 ? `rgba(255,207,90,${0.4 * k})` : `rgba(94,231,255,${0.35 * k})`;
+      fctx.lineWidth = (g.powers.blade > 0 ? 34 : g.overdrive > 0 ? 22 : 16) * k;
       fctx.beginPath(); fctx.moveTo(a.x, a.y); fctx.lineTo(b.x, b.y); fctx.stroke();
       fctx.strokeStyle = `rgba(255,255,255,${0.95 * k})`;
       fctx.lineWidth = 4.5 * k;
@@ -1395,6 +1632,8 @@ function drawFx(rdt) {
     }
   }
   for (const sw of swipes.values()) sw.bad = Math.max(0, sw.bad - rdt);
+  // hacker speech bubbles
+  for (const b of g.bubbles) drawBubble(b);
   // floating text
   fctx.textAlign = 'center';
   for (let i = floats.length - 1; i >= 0; i--) {
@@ -1412,6 +1651,48 @@ function drawFx(rdt) {
     fctx.fillText(f.text, f.x, y);
   }
   fctx.globalAlpha = 1;
+}
+
+function wrap(text, maxW) {
+  const words = text.split(' '), lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (fctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function drawBubble(b) {
+  const p = project(b.srv.mouth);
+  if (p.z > 1) return;
+  const k = b.t / b.life;
+  const a = k < 0.1 ? k / 0.1 : k > 0.85 ? (1 - k) / 0.15 : 1;
+  const pop = k < 0.1 ? 0.7 + 3 * k : 1;
+  fctx.save();
+  fctx.globalAlpha = a;
+  fctx.font = '700 12px ui-monospace, Menlo, monospace';
+  const maxW = Math.min(170, W * 0.42);
+  const lines = wrap(b.text, maxW);
+  const tw = Math.max(...lines.map(l => fctx.measureText(l).width), fctx.measureText('@' + b.handle).width * 0.85);
+  const bw = tw + 18, bh = lines.length * 15 + 26;
+  let x = clamp(p.x - bw / 2, 6, W - bw - 6), y = p.y - bh - 34 * (b.srv.k || 1);
+  y = Math.max(y, 112);
+  fctx.translate(x + bw / 2, y + bh); fctx.scale(pop, pop); fctx.translate(-(x + bw / 2), -(y + bh));
+  fctx.fillStyle = 'rgba(28,6,18,0.92)';
+  fctx.strokeStyle = b.srv.boss ? (g.boss?.color || '#ff3d5e') : '#ff3d5e';
+  fctx.lineWidth = 1.5;
+  fctx.beginPath();
+  if (fctx.roundRect) fctx.roundRect(x, y, bw, bh, 10); else fctx.rect(x, y, bw, bh);
+  fctx.fill(); fctx.stroke();
+  const tx = clamp(p.x, x + 12, x + bw - 12);
+  fctx.beginPath(); fctx.moveTo(tx - 6, y + bh); fctx.lineTo(tx, y + bh + 9); fctx.lineTo(tx + 6, y + bh); fctx.closePath(); fctx.fill();
+  fctx.textAlign = 'left';
+  fctx.fillStyle = '#ff7a95'; fctx.font = '700 10px ui-monospace, Menlo, monospace';
+  fctx.fillText('@' + b.handle, x + 9, y + 15);
+  fctx.fillStyle = '#fff'; fctx.font = '700 12px ui-monospace, Menlo, monospace';
+  lines.forEach((l, i) => fctx.fillText(l, x + 9, y + 31 + i * 15));
+  fctx.restore();
 }
 
 /* =====================================================================

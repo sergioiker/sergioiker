@@ -150,3 +150,48 @@ export const NEW_THREATS = {
   4: { name: 'SPOOFER', color: '#ff4d6d', text: 'Disguised as a friendly packet. Watch where it comes from: red towers only send trouble.' },
   5: { name: 'DDoS SWARM', color: '#ffe14d', text: 'Tiny, fast, in packs. One long swipe can clear them all.' },
 };
+
+// ---------- Black hat trash talk ----------
+export const HANDLES = ['xX_ph1sh_Xx', 'Cr4ckJack', 'ScamBam', 'N0Sleep', 'l33tLarry', 'Sp00fy', 'GiftCardGary', 'DarkW3bDave', 'Malwario'];
+
+export const TAUNTS = {
+  start: [
+    'lol another intern?', 'ur firewall is from 2003', 'nice city. be a shame if someone phished it',
+    'password123 never fails', 'brb, sending 10k "urgent" texts', 'I accept payment in gift cards only',
+    'Grandma Rosa, I am a Nigerian prince 👑', 'cookies? I take ALL the cookies 🍪',
+  ],
+  idle: [
+    'ur package is on hold 📦', 'click the link. CLICK IT.', 'u call that a swipe?',
+    'my ransomware has a loyalty program', 'I run this on a stolen laptop btw', 'still faster than your IT dept',
+    'Theo will totally click this one', 'Microsoft Support here 😇', 'did u reset ur password? lol',
+    'pls hold, robbing u', 'congrats u won nothing', '2FA is just a suggestion',
+  ],
+  land: ['GOTCHA 😈', 'ez money', 'another one 💸', 'lmao clicked it', 'thanks for the PIN!', 'cha-ching'],
+  hurt: ['OW my VPN', 'hey that\'s my crypto!', 'who taught u that?!', 'lag!! LAG!!', 'mom said 5 more minutes', 'reported for cheating'],
+  die: ['RAGE QUIT', 'noooo my botnet 😭', 'I\'ll be back (on a new IP)', 'gg no re', 'deleting system32...', 'tell my mom I was a dev'],
+  laugh: ['LOL u blocked Grandma', 'friendly fire 😂', 'nice one, white hat', 'u did my job for me'],
+};
+
+// ---------- Bosses (every 5th wave) ----------
+export const BOSSES = [
+  { name: 'BOTNET BARRY', handle: 'BotnetBarry', color: '#ffe14d', patterns: ['rain', 'volley'],
+    intro: '"I have 40,000 smart fridges and I am not afraid to use them."',
+    lines: { rain: 'FRIDGE ARMY, ATTACK! 🧊', volley: 'everybody gets spam!' } },
+  { name: 'THE PHISHERMAN', handle: 'ThePhisherman', color: '#ff3d5e', patterns: ['volley', 'spoofs'],
+    intro: '"Hook, line, and identity theft."',
+    lines: { volley: 'cast the nets! 🎣', spoofs: 'totally legit msgs incoming 😇' } },
+  { name: 'RANSOM QUEEN', handle: 'RansomQueen', color: '#c46bff', patterns: ['ransom', 'volley'],
+    intro: '"Your files are mine. Bitcoin only, darling."',
+    lines: { ransom: 'encrypt them ALL 👑', volley: 'pay up, peasants' } },
+  { name: 'THE ZERO DAY', handle: 'ZeroDay', color: '#ffffff', patterns: ['rain', 'volley', 'spoofs', 'ransom'],
+    intro: '"There is no patch for me."',
+    lines: { rain: 'flood the grid', volley: 'all of them. now.', spoofs: 'trust me 🙂', ransom: 'lock it down' } },
+];
+
+export const POWERS = {
+  slow: { name: 'SLOW-MO', icon: '⏱️', color: '#7fe7ff', time: 6, desc: 'Threats crawl' },
+  chain: { name: 'CHAIN ZAP', icon: '⚡', color: '#5affc0', time: 8, desc: 'Kills arc to nearby threats' },
+  blade: { name: 'MEGA BLADE', icon: '🗡️', color: '#ffcf5a', time: 8, desc: 'Huge swipe radius' },
+  shield: { name: 'SHIELD ALL', icon: '🛡️', color: '#7fe7ff', time: 0, desc: 'Every home shielded' },
+  charge: { name: 'TRACE +50%', icon: '🔋', color: '#ffcf5a', time: 0, desc: 'Instant charge' },
+};

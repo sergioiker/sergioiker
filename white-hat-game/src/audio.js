@@ -98,6 +98,21 @@ export class Sfx {
   zap() { this.tone({ f: 2400, f2: 600, type: 'square', dur: 0.08, vol: 0.07 }); }
   gameOver() { [12, 7, 3, 0].forEach((s, i) => this.tone({ f: 220 * Math.pow(2, s / 12), type: 'triangle', dur: 0.5, vol: 0.18, delay: i * 0.18 })); }
 
+
+  overdrive() {
+    this.tone({ f: 220, f2: 1760, type: 'sawtooth', dur: 0.6, vol: 0.14 });
+    [0, 4, 7, 12, 16, 19, 24].forEach((st, i) => this.tone({ f: 523 * Math.pow(2, st / 12), type: 'square', dur: 0.12, vol: 0.07, delay: 0.3 + i * 0.045 }));
+  }
+  loot() { [0, 7, 12, 16, 19].forEach((st, i) => this.tone({ f: 784 * Math.pow(2, st / 12), type: 'triangle', dur: 0.16, vol: 0.14, delay: i * 0.04 })); }
+  clutch() { this.tone({ f: 1400, f2: 2800, type: 'sine', dur: 0.15, vol: 0.12 }); }
+  chain() { this.noiseHit({ dur: 0.12, vol: 0.18, freq: 5000, type: 'highpass' }); this.tone({ f: 1800, f2: 400, type: 'square', dur: 0.1, vol: 0.06 }); }
+  taunt() { this.tone({ f: 180, f2: 140, type: 'square', dur: 0.08, vol: 0.05 }); this.tone({ f: 160, f2: 120, type: 'square', dur: 0.08, vol: 0.05, delay: 0.09 }); }
+  boss() {
+    this.tone({ f: 55, f2: 40, type: 'sawtooth', dur: 1.6, vol: 0.35, attack: 0.2 });
+    this.tone({ f: 58, f2: 41, type: 'sawtooth', dur: 1.6, vol: 0.25, attack: 0.2 });
+    this.noiseHit({ dur: 1.4, vol: 0.25, freq: 300, freq2: 2000, type: 'bandpass', q: 3 });
+  }
+
   // Ambient pulse: a bass + hat sequencer whose density follows intensity.
   startMusic() {
     const ctx = this.ctx;
